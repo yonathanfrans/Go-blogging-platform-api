@@ -2,6 +2,7 @@ package main
 
 import (
 	"blogging-platform-api/database"
+	"blogging-platform-api/handler"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,6 +15,8 @@ func main() {
 		log.Fatalf("Database connection failed: %v", err)
 	}
 	defer database.DB.Close()
+
+	http.HandleFunc("/posts", handler.PostsMainHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {
