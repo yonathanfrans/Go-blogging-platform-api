@@ -6,6 +6,7 @@ import (
 	"blogging-platform-api/service"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 )
@@ -14,7 +15,7 @@ func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("Error encoding JSON response: %v\n", err)
 	}
 }
 
@@ -23,11 +24,6 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-
 	var post model.Post
 	err := json.NewDecoder(r.Body).Decode(&post)
 	if err != nil {
@@ -42,11 +38,11 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			errors.Is(err, service.ErrCategoryRequired) ||
 			errors.Is(err, service.ErrTagsRequired) ||
 			errors.Is(err, service.ErrInvalidTags) {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			writeError(w, http.StatusInternalServerError, "Failed to create post: "+err.Error())
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		writeError(w, http.StatusInternalServerError, "Failed to create post: "+err.Error())
+		return
 	}
 
 	writeJSON(w, http.StatusCreated, createdPost)
@@ -86,10 +82,75 @@ func GetPostByIDHandler(w http.ResponseWriter, r *http.Request, idStr string) {
 	writeJSON(w, http.StatusOK, post)
 }
 
+func UpdatePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid post ID format, must be an integer")
+		return
+	}
+
+	existingPost, err := service.GetPostByID(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrPostNotFound) {
+			writeError(w, http.StatusNotFound, "Post not found")
+			return 
+		}
+		writeError(w, http.StatusInternalServerError, "Failed to fetch post: "+err.Error())
+		return
+	}
+
+	var updatedInput model.Post
+	err = json.NewDecoder(r.Body).Decode(&updatedInput)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+
+	updatedInput.ID = id
+	updatedInput.CreatedAt = existingPost.CreatedAt
+
+	updatedPost, err := service.UpdatePost(updatedInput)
+	if err != nil {
+		if errors.Is(err, service.ErrTitleRequired) ||
+			errors.Is(err, service.ErrContentRequired) ||
+			errors.Is(err, service.ErrCategoryRequired) ||
+			errors.Is(err, service.ErrTagsRequired) ||
+			errors.Is(err, service.ErrInvalidTags) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "Failed to update post: "+err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, updatedPost)
+}
+
+func DeletePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid post ID format, must be an integer")
+		return
+	}
+
+	err = service.DeletePost(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrPostNotFound) {
+			writeError(w, http.StatusNotFound, "Post not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "Failed to delete post: "+err.Error())
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func PostsMainHandler(w http.ResponseWriter, r *http.Request) {
+	idQuery := r.URL.Query().Get("id")
+
 	switch r.Method {
 	case http.MethodGet:
-		idQuery := r.URL.Query().Get("id")
 		if idQuery != "" {
 			GetPostByIDHandler(w, r, idQuery)
 		} else {
@@ -99,6 +160,20 @@ func PostsMainHandler(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		CreatePostHandler(w, r)
 
+	case http.MethodPut:
+		if idQuery == "" {
+			writeError(w, http.StatusBadRequest, "Missing 'id' query parameter")
+			return
+		}
+		UpdatePostHandler(w, r, idQuery)
+
+	case http.MethodDelete:
+		if idQuery == "" {
+			writeError(w, http.StatusBadRequest, "Missing 'id' query parameter")
+			return
+		}
+		DeletePostHandler(w, r, idQuery)
+		
 	default: 
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}

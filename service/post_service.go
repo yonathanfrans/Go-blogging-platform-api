@@ -15,26 +15,31 @@ var (
 	ErrInvalidTags = errors.New("Tags cannot contain empty or space-only values")
 )
 
-func CreatePost(post model.Post) (model.Post, error) {
+func validatePost(post model.Post) error {
 	if strings.TrimSpace(post.Title) == "" {
-		return model.Post{}, ErrTitleRequired
+		return ErrTitleRequired
 	}
-
 	if strings.TrimSpace(post.Content) == "" {
-		return model.Post{}, ErrContentRequired
+		return ErrContentRequired
 	}
-
 	if strings.TrimSpace(post.Category) == "" {
-		return model.Post{}, ErrCategoryRequired
+		return ErrCategoryRequired
 	}
-
 	if len(post.Tags) == 0 {
-		return model.Post{}, ErrTagsRequired
+		return ErrTagsRequired
 	}
 	for _, tag := range post.Tags {
 		if strings.TrimSpace(tag) == "" {
-			return  model.Post{}, ErrInvalidTags
+			return ErrInvalidTags
 		}
+	}
+
+	return nil
+}
+
+func CreatePost(post model.Post) (model.Post, error) {
+	if err := validatePost(post); err != nil {
+		return model.Post{}, err
 	}
 
 	return repository.CreatePost(post)
@@ -46,4 +51,26 @@ func GetAllPosts() ([]model.Post, error) {
 
 func GetPostByID(id int) (model.Post, error) {
 	return repository.GetPostByID(id)
+}
+
+func UpdatePost(post model.Post) (model.Post, error) {
+	if err := validatePost(post); err != nil {
+		return model.Post{}, err
+	}
+
+	err := repository.UpdatePost(post)
+	if err != nil {
+		return model.Post{}, err
+	}
+
+	updatedPost, err := GetPostByID(post.ID)
+	if err != nil {
+		return model.Post{}, err
+	}
+
+	return updatedPost, nil
+}
+
+func DeletePost(id int) error {
+	return repository.DeletePost(id)
 }

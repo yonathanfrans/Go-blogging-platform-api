@@ -98,3 +98,52 @@ func GetPostByID(id int) (model.Post, error) {
 
 	return post, nil
 }
+
+func UpdatePost(post model.Post) error {
+	tagsJSON, err := json.Marshal(post.Tags)
+	if err != nil {
+		return err
+	}
+	
+	post.UpdatedAt = time.Now()
+
+	query := `
+	UPDATE posts SET title = ?, content = ?, category = ?, tags = ?, updated_at = ?
+	WHERE id = ?;`
+
+	result, err := database.DB.Exec(query, post.Title, post.Content, post.Category, string(tagsJSON), post.UpdatedAt, post.ID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return ErrPostNotFound
+	}
+
+	return nil
+}
+
+func DeletePost(id int) error {
+	query := `DELETE FROM posts WHERE id = ?;`
+
+	result, err := database.DB.Exec(query, id)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return ErrPostNotFound
+	}
+
+	return nil
+}
