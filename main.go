@@ -16,7 +16,7 @@ func main() {
 	}
 	defer database.DB.Close()
 
-	http.HandleFunc("/posts", handler.PostsMainHandler)
+	http.HandleFunc("/posts/", handler.PostsMainHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {

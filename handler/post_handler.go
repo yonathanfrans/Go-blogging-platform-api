@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {
@@ -166,12 +167,19 @@ func DeletePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
 }
 
 func PostsMainHandler(w http.ResponseWriter, r *http.Request) {
-	idQuery := r.URL.Query().Get("id")
+	pathParam := strings.TrimPrefix(r.URL.Path, "/posts")
+	pathParam = strings.TrimPrefix(pathParam, "/")
+
+	if strings.Contains(pathParam, "/") {
+		writeError(w, http.StatusNotFound, "Route not found")
+		return
+	}
+
 
 	switch r.Method {
 	case http.MethodGet:
-		if idQuery != "" {
-			GetPostByIDHandler(w, r, idQuery)
+		if pathParam != "" {
+			GetPostByIDHandler(w, r, pathParam)
 		} else {
 			GetAllPostsHandler(w, r)
 		}
@@ -180,18 +188,18 @@ func PostsMainHandler(w http.ResponseWriter, r *http.Request) {
 		CreatePostHandler(w, r)
 
 	case http.MethodPut:
-		if idQuery == "" {
-			writeError(w, http.StatusBadRequest, "Missing 'id' query parameter")
+		if pathParam == "" {
+			writeError(w, http.StatusBadRequest, "Missing post ID in path parameter")
 			return
 		}
-		UpdatePostHandler(w, r, idQuery)
+		UpdatePostHandler(w, r, pathParam)
 
 	case http.MethodDelete:
-		if idQuery == "" {
-			writeError(w, http.StatusBadRequest, "Missing 'id' query parameter")
+		if pathParam == "" {
+			writeError(w, http.StatusBadRequest, "Missing post ID in path parameter")
 			return
 		}
-		DeletePostHandler(w, r, idQuery)
+		DeletePostHandler(w, r, pathParam)
 		
 	default: 
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
