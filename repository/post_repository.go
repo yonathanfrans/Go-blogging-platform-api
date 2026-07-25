@@ -11,6 +11,38 @@ import (
 
 var ErrPostNotFound = errors.New("Post not found")
 
+func scanPosts(rows *sql.Rows) ([]model.Post, error) {
+	defer rows.Close()
+
+	var posts []model.Post
+	for rows.Next() {
+		var post model.Post
+		var tagsStr string
+
+		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &tagsStr, &post.CreatedAt, &post.UpdatedAt)
+		if err != nil {
+			return nil, err
+		}
+
+		err = json.Unmarshal([]byte(tagsStr), &post.Tags)
+		if err != nil {
+			return nil, err
+		}
+
+		posts = append(posts, post)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if posts == nil {
+		posts = []model.Post{}
+	}
+
+	return posts, nil
+}
+
 func CreatePost(post model.Post) (model.Post, error) {
 	tagsJSON, err := json.Marshal(post.Tags)
 	if err != nil {
@@ -48,31 +80,8 @@ func GetAllPosts() ([]model.Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var posts []model.Post
-	for rows.Next() {
-		var post model.Post
-		var tagsStr string
-
-		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &tagsStr, &post.CreatedAt, &post.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-
-		err = json.Unmarshal([]byte(tagsStr), &post.Tags)
-		if err != nil {
-			return nil, err
-		}
-
-		posts = append(posts, post)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return posts, nil
+	return scanPosts(rows)
 }
 
 func GetPostByID(id int) (model.Post, error) {
@@ -146,4 +155,18 @@ func DeletePost(id int) error {
 	}
 
 	return nil
+}
+
+func SearchPosts(term string) ([]model.Post, error) {
+	query := `SELECT id, title, content, category, tags, created_at, updated_at
+	FROM posts WHERE title LIKE ? OR content LIKE ? OR category LIKE ?;`
+
+	searchTerm := "%" + term + "%"
+
+	rows, err := database.DB.Query(query, searchTerm, searchTerm, searchTerm)
+	if err != nil {
+		return nil, err
+	}
+
+	return scanPosts(rows)
 }

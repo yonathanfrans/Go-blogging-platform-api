@@ -74,3 +74,7 @@ func UpdatePost(post model.Post) (model.Post, error) {
 func DeletePost(id int) error {
 	return repository.DeletePost(id)
 }
+
+func SearchPosts(term string) ([]model.Post, error) {
+	return repository.SearchPosts(term)
+}

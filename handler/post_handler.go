@@ -6,6 +6,7 @@ import (
 	"blogging-platform-api/service"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -23,6 +24,22 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+func parseID(idStr string) (int, error) {
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid post ID format, must be a positive integer")
+	}
+	return id, nil
+}
+
+func isValidationError(err error) bool {
+	return errors.Is(err, service.ErrTitleRequired) ||
+			errors.Is(err, service.ErrContentRequired) ||
+			errors.Is(err, service.ErrCategoryRequired) ||
+			errors.Is(err, service.ErrTagsRequired) ||
+			errors.Is(err, service.ErrInvalidTags)
+}
+
 func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 	var post model.Post
 	err := json.NewDecoder(r.Body).Decode(&post)
@@ -33,11 +50,7 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 
 	createdPost, err := service.CreatePost(post)
 	if err != nil {
-		if errors.Is(err, service.ErrTitleRequired) ||
-			errors.Is(err, service.ErrContentRequired) ||
-			errors.Is(err, service.ErrCategoryRequired) ||
-			errors.Is(err, service.ErrTagsRequired) ||
-			errors.Is(err, service.ErrInvalidTags) {
+		if isValidationError(err) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -49,7 +62,17 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetAllPostsHandler(w http.ResponseWriter, r *http.Request) {
-	posts, err := service.GetAllPosts()
+	term := r.URL.Query().Get("term")
+
+	var posts []model.Post
+	var err error
+
+	if term != "" {
+		posts, err = service.SearchPosts(term)
+	} else {
+		posts, err = service.GetAllPosts()
+	}
+
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to fetch posts: "+err.Error())
 		return
@@ -63,9 +86,9 @@ func GetAllPostsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetPostByIDHandler(w http.ResponseWriter, r *http.Request, idStr string) {
-	id, err := strconv.Atoi(idStr)
+	id, err := parseID(idStr)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid post ID format, must be an integer")
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -83,9 +106,9 @@ func GetPostByIDHandler(w http.ResponseWriter, r *http.Request, idStr string) {
 }
 
 func UpdatePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
-	id, err := strconv.Atoi(idStr)
+	id, err := parseID(idStr)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid post ID format, must be an integer")
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -111,11 +134,7 @@ func UpdatePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
 
 	updatedPost, err := service.UpdatePost(updatedInput)
 	if err != nil {
-		if errors.Is(err, service.ErrTitleRequired) ||
-			errors.Is(err, service.ErrContentRequired) ||
-			errors.Is(err, service.ErrCategoryRequired) ||
-			errors.Is(err, service.ErrTagsRequired) ||
-			errors.Is(err, service.ErrInvalidTags) {
+		if isValidationError(err) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -127,9 +146,9 @@ func UpdatePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
 }
 
 func DeletePostHandler(w http.ResponseWriter, r *http.Request, idStr string) {
-	id, err := strconv.Atoi(idStr)
+	id, err := parseID(idStr)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid post ID format, must be an integer")
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
